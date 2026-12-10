@@ -5,7 +5,6 @@ param projectName string = 'networkbuster'
 param containerAppEnvId string
 param containerRegistryLoginServer string
 param containerRegistryUsername string
-param containerRegistryPassword string
 @secure()
 param registryPassword string
 

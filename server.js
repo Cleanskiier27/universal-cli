@@ -132,6 +132,13 @@ app.get('/worldview', (req, res) => {
 // OPERATIONAL API ENDPOINTS
 // ============================================
 
+// Mock ingestion target used by the device consumer and e2e test; never exposed in production
+if (process.env.NODE_ENV !== 'production') {
+  app.post('/api/ingestion/mock', (req, res) => {
+    res.json({ status: 'acknowledged', deviceId: req.body?.deviceId ?? null });
+  });
+}
+
 app.use('/api/devices', deviceRouter);
 app.use('/api/gpu', gpuRouter);
 app.use('/api/ai', aiRouter);
