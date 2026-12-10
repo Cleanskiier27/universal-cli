@@ -1,5 +1,6 @@
 import express from 'express';
 import crypto from 'crypto';
+import { requireAdmin } from '../lib/adminAuth.js';
 
 const router = express.Router();
 
@@ -18,7 +19,7 @@ const ENTANGLEMENT_STATE = {
 
 // POST /api/quantum/relay
 // Send an 'instant' control signal across the entanglement mesh
-router.post('/relay', (req, res) => {
+router.post('/relay', requireAdmin, (req, res) => {
     const { target, command, priority = 'HIGH' } = req.body || {};
     
     if (!target || !command) {
@@ -53,7 +54,7 @@ router.get('/status', (req, res) => {
 
 // POST /api/quantum/sync
 // Perform a hard sync of all entangled nodes
-router.post('/sync', (req, res) => {
+router.post('/sync', requireAdmin, (req, res) => {
     ENTANGLEMENT_STATE.last_sync = new Date().toISOString();
     ENTANGLEMENT_STATE.stability = 0.999 + (Math.random() * 0.001);
     

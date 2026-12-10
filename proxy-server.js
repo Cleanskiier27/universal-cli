@@ -5,7 +5,8 @@ import https from 'https';
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3001';
 const AI_GATEWAY_URL = process.env.AI_GATEWAY_URL || 'http://localhost:3002';
 const PROXY_PORT = process.env.PROXY_PORT || 3000;
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://192.168.1.180:5173';
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+const ALLOWED_ORIGINS = (process.env.CORS_ORIGINS || FRONTEND_URL).split(',').map(o => o.trim());
 
 // Create proxy for backend
 const backendProxy = httpProxy.createProxyServer({
@@ -13,15 +14,13 @@ const backendProxy = httpProxy.createProxyServer({
   changeOrigin: true,
   ws: true,
   xfwd: true,
-  logLevel: 'info'
 });
 
 // Create proxy for AI gateway
 const aiProxy = httpProxy.createProxyServer({
   target: AI_GATEWAY_URL,
   changeOrigin: true,
-  xfwd: true,
-  logLevel: 'info'
+  xfwd: true
 });
 
 // Error handling for backend proxy
@@ -45,8 +44,11 @@ aiProxy.on('error', (err, req, res) => {
 // Create HTTP server
 const server = http.createServer((req, res) => {
   // Add CORS headers
-  const allowOrigin = req.headers.origin || FRONTEND_URL;
-  res.setHeader('Access-Control-Allow-Origin', allowOrigin);
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Device-Id, X-API-Key');
   res.setHeader('Access-Control-Allow-Credentials', 'true');

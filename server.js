@@ -28,7 +28,7 @@ const proxy = httpProxy.createProxyServer({});
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.PORT || 3000;
-const HOST = process.env.HOST || '192.168.68.54';
+const HOST = process.env.HOST || '0.0.0.0';
 const VITE_EXPRESS_DIST = path.join(__dirname, 'vite-express-cli', 'dist');
 
 // Trust Azure/ingress proxy
@@ -55,7 +55,8 @@ if (helmet) {
 
 // Proxy error handling
 proxy.on('error', (err, req, res) => {
-  res.status(502).json({ error: 'Proxy target unreachable', details: err.message });
+  if (res.headersSent) return res.end();
+  res.status(502).json({ error: 'Proxy target unreachable' });
 });
 
 // Basic CORS
@@ -64,8 +65,9 @@ if (cors) {
   app.use(cors({ origin: allowedOrigins, credentials: true }));
 }
 
-app.use(express.json({ limit: '100mb' }));
-app.use(express.urlencoded({ extended: true, limit: '100mb' }));
+const BODY_LIMIT = process.env.BODY_LIMIT || '1mb';
+app.use(express.json({ limit: BODY_LIMIT }));
+app.use(express.urlencoded({ extended: true, limit: BODY_LIMIT }));
 
 // ============================================
 // PRECISELIENS MISSION ROUTES
@@ -88,6 +90,8 @@ const MISSION_PROXIES = {
 
 Object.entries(MISSION_PROXIES).forEach(([prefix, target]) => {
   app.use(prefix, (req, res) => {
+    // Mount stripping removes the prefix; the Python services expect the full path
+    req.url = req.originalUrl;
     proxy.web(req, res, { target, ignorePath: false, changeOrigin: true }, (err) => {
         // Handled by proxy.on('error')
     });
@@ -278,7 +282,14 @@ app.use('/overlay', express.static(path.join(__dirname, 'challengerepo/real-time
 app.use('/dashboard', express.static(path.join(__dirname, 'dashboard/dist')));
 app.use(express.static(VITE_EXPRESS_DIST));
 app.use(express.static(path.join(__dirname, 'web-app')));
-app.use(express.static(__dirname)); // Serve root files as static if no route matches
+// Serve only top-level HTML/media assets from the repo root, never source or data files
+const ROOT_PUBLIC = /^\/[\w.-]+\.(html|png|jpe?g|gif|svg|ico|wav|mid)$/i;
+app.use((req, res, next) => {
+  if ((req.method === 'GET' || req.method === 'HEAD') && ROOT_PUBLIC.test(req.path)) {
+    return express.static(__dirname, { index: false, dotfiles: 'ignore' })(req, res, next);
+  }
+  next();
+});
 
 // API Health
 app.get('/api/health', (req, res) => {

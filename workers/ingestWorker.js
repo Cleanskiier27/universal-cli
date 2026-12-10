@@ -1,5 +1,7 @@
 import { dequeue } from '../lib/messageQueue.js';
 import { transitionStatus } from '../lib/deviceStore.js';
+import { fileURLToPath } from 'url';
+import path from 'path';
 
 const TOPIC = 'device-registrations.v1';
 
@@ -10,6 +12,7 @@ async function processNext() {
 
   // Simulate processing (e.g., call model ingestion endpoint)
   try {
+    transitionStatus(msg.payload.deviceId, 'processing', { processingStartedAt: new Date().toISOString() });
     // Simulated processing delay
     await new Promise(r => setTimeout(r, 500));
 
@@ -19,7 +22,11 @@ async function processNext() {
     return true;
   } catch (err) {
     console.error('Processing failed for', msg.id, err);
-    transitionStatus(msg.payload.deviceId, 'failed', { error: String(err), failedAt: new Date().toISOString() });
+    try {
+      transitionStatus(msg.payload.deviceId, 'failed', { error: String(err), failedAt: new Date().toISOString() });
+    } catch (e) {
+      console.error('Could not mark failed for', msg.payload.deviceId, e.message);
+    }
     return false;
   }
 }
@@ -27,19 +34,21 @@ async function processNext() {
 async function runLoop() {
   console.log('Ingest worker started. Polling for messages...');
   // simple polling loop
+  let busy = false;
   setInterval(async () => {
+    if (busy) return;
+    busy = true;
     try {
-      const handled = await processNext();
-      if (!handled) {
-        // nothing to do
-      }
+      await processNext();
     } catch (e) {
       console.error('Worker error:', e);
+    } finally {
+      busy = false;
     }
   }, 1000);
 }
 
-if (import.meta.url === `file://${process.cwd()}/workers/ingestWorker.js`) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   runLoop();
 }
 

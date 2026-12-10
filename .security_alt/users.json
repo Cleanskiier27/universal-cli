@@ -1,9 +1,0 @@
-{
-  "admin": {
-    "password_hash": "8a6d1f7718c6d64b31d720c8f0c1ee60c9f75c8016b6d95ad86e24a6e325b817",
-    "level": 4,
-    "created": "2026-04-16T12:23:39.837504",
-    "last_login": "2026-04-16T12:23:39.837504",
-    "mfa_enabled": false
-  }
-}

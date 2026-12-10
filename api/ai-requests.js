@@ -75,7 +75,7 @@ router.post('/chat', authenticateDevice, addRateLimitHeaders, async (req, res) =
             provider = aiProviders.getDefaultProvider(),
             messages,
             model,
-            maxTokens,
+            maxTokens: requestedMaxTokens,
             temperature,
             useCache = true
         } = req.body;
@@ -83,6 +83,11 @@ router.post('/chat', authenticateDevice, addRateLimitHeaders, async (req, res) =
         if (!messages || !Array.isArray(messages) || messages.length === 0) {
             return res.status(400).json({ error: 'messages array is required' });
         }
+
+        const MAX_TOKENS_CAP = parseInt(process.env.AI_MAX_TOKENS_CAP || '4000', 10);
+        const maxTokens = Number.isFinite(Number(requestedMaxTokens)) && Number(requestedMaxTokens) > 0
+            ? Math.min(Number(requestedMaxTokens), MAX_TOKENS_CAP)
+            : undefined;
 
         if (!provider) {
             return res.status(503).json({ error: 'No AI providers configured' });
@@ -100,9 +105,7 @@ router.post('/chat', authenticateDevice, addRateLimitHeaders, async (req, res) =
             useCache
         });
 
-        // Track usage
-        const tokens = (result.usage?.total_tokens || result.usage?.input_tokens + result.usage?.output_tokens) || 0;
-        aiProviders.trackUsage(req.deviceId, provider, 'chat', tokens);
+        // chat() already records usage for deviceId
 
         res.json({
             success: true,

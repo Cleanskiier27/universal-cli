@@ -6,12 +6,18 @@
  */
 
 import express from 'express';
+import { requireAdmin } from './lib/adminAuth.js';
 import os from 'os';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 
 const execAsync = promisify(exec);
 const app = express();
+
+function clampLimit(value, fallback) {
+  const n = parseInt(value, 10);
+  return Number.isInteger(n) && n > 0 ? Math.min(n, 1000) : fallback;
+}
 const PORT = process.env.SECURITY_PORT || 3006;
 
 app.use(express.json());
@@ -263,7 +269,7 @@ app.get('/api/security/status', (req, res) => {
 
 // Get All Alerts
 app.get('/api/security/alerts', (req, res) => {
-  const limit = parseInt(req.query.limit) || 50;
+  const limit = clampLimit(req.query.limit, 50);
   res.json({
     alerts: securityState.alerts.slice(-limit).reverse(),
     count: securityState.alerts.length
@@ -282,7 +288,7 @@ app.get('/api/security/amber-alerts', (req, res) => {
 
 // Get Attempted Hacks
 app.get('/api/security/hack-attempts', (req, res) => {
-  const limit = parseInt(req.query.limit) || 100;
+  const limit = clampLimit(req.query.limit, 100);
   res.json({
     attempts: securityState.attemptedHacks.slice(-limit).reverse(),
     count: securityState.attemptedHacks.length
@@ -291,7 +297,7 @@ app.get('/api/security/hack-attempts', (req, res) => {
 
 // Get Timeline (Past-Future-Present)
 app.get('/api/security/timeline', (req, res) => {
-  const limit = parseInt(req.query.limit) || 100;
+  const limit = clampLimit(req.query.limit, 100);
   res.json({
     timeline: securityState.timeline.slice(-limit),
     current: securityState.timeline[securityState.timeline.length - 1],
@@ -308,7 +314,7 @@ app.get('/api/security/blocked-ips', (req, res) => {
 });
 
 // Unblock IP (Admin only)
-app.post('/api/security/unblock/:ip', (req, res) => {
+app.post('/api/security/unblock/:ip', requireAdmin, (req, res) => {
   const ip = req.params.ip;
   if (securityState.blockedIPs.has(ip)) {
     securityState.blockedIPs.delete(ip);
@@ -319,7 +325,7 @@ app.post('/api/security/unblock/:ip', (req, res) => {
 });
 
 // Clear Alerts
-app.post('/api/security/alerts/clear', (req, res) => {
+app.post('/api/security/alerts/clear', requireAdmin, (req, res) => {
   const clearedCount = securityState.alerts.length;
   securityState.alerts = [];
   securityState.activeThreats = 0;

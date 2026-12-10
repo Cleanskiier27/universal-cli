@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { saveRegistration, updateStatus, getRegistration, transitionStatus } from '../lib/deviceStore.js';
 import { enqueue } from '../lib/messageQueue.js';
 import cryptoHash from 'crypto';
+import { isSafeId } from '../lib/safeId.js';
 
 const router = express.Router();
 
@@ -16,10 +17,14 @@ function validateRegistration(req, res, next) {
 }
 
 // POST /api/devices/register
-router.post('/register', validateRegistration, (req, res) => {
+router.post('/register', validateRegistration, async (req, res) => {
+  try {
   const body = req.body;
 
   // canonical deviceId (if not provided generate one)
+  if (body.deviceId !== undefined && !isSafeId(body.deviceId)) {
+    return res.status(400).json({ error: 'deviceId must be 1-128 chars of letters, digits, ".", "_" or "-"' });
+  }
   const deviceId = body.deviceId || (Date.now().toString() + '-' + crypto.randomBytes(4).toString('hex'));
 
   // sanitize & hash sensitive identifiers
@@ -50,7 +55,7 @@ router.post('/register', validateRegistration, (req, res) => {
   // enqueue message for ingestion
   let msgId = 'galactic-noop';
   if (!isGalactic) {
-    const msg = enqueue('device-registrations.v1', {
+    const msg = await enqueue('device-registrations.v1', {
       deviceId: saved.deviceId,
       hardwareIdHash: saved.hardwareIdHash,
       model: saved.model,
@@ -67,7 +72,11 @@ router.post('/register', validateRegistration, (req, res) => {
   }
 
   res.status(202).json({ deviceId: saved.deviceId, status: isGalactic ? 'galactic-ingested' : 'queued', queueMessageId: msgId });
-  });
+  } catch (err) {
+    console.error('Device registration failed:', err);
+    res.status(500).json({ error: 'Device registration failed' });
+  }
+});
 
 // GET device status
 router.get('/:deviceId', (req, res) => {

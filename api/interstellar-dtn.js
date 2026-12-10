@@ -2,6 +2,8 @@ import express from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { requireAdmin } from '../lib/adminAuth.js';
+import { isSafeId } from '../lib/safeId.js';
 
 const router = express.Router();
 const BUNDLE_STORAGE = path.join(process.cwd(), 'data', 'dtn-bundles');
@@ -16,7 +18,7 @@ if (!fs.existsSync(BUNDLE_STORAGE)) fs.mkdirSync(BUNDLE_STORAGE, { recursive: tr
 
 // POST /api/dtn/bundle
 // Send a data bundle into the galactic mesh
-router.post('/bundle', (req, res) => {
+router.post('/bundle', requireAdmin, (req, res) => {
     const { source, destination, payload, ttl = 31536000 } = req.body || {}; // Default TTL 1 year
     
     if (!source || !destination || !payload) {
@@ -44,7 +46,7 @@ router.post('/bundle', (req, res) => {
 
 // GET /api/dtn/forward
 // Fetch pending bundles for a specific destination/next-hop
-router.get('/forward/:nextHop', (req, res) => {
+router.get('/forward/:nextHop', requireAdmin, (req, res) => {
     const { nextHop } = req.params;
     
     try {
@@ -62,10 +64,16 @@ router.get('/forward/:nextHop', (req, res) => {
 
 // PATCH /api/dtn/bundle/:id
 // Mark bundle as delivered or forwarded
-router.patch('/bundle/:id', (req, res) => {
+router.patch('/bundle/:id', requireAdmin, (req, res) => {
     const { id } = req.params;
-    const { status } = req.body;
-    
+    const { status } = req.body || {};
+    const ALLOWED_STATUS = ['stored', 'forwarded', 'delivered', 'expired'];
+
+    if (!isSafeId(id)) return res.status(400).json({ error: 'Invalid bundle id' });
+    if (!ALLOWED_STATUS.includes(status)) {
+        return res.status(400).json({ error: `status must be one of: ${ALLOWED_STATUS.join(', ')}` });
+    }
+
     const fn = path.join(BUNDLE_STORAGE, `${id}.json`);
     if (!fs.existsSync(fn)) return res.status(404).json({ error: 'Bundle not found' });
     

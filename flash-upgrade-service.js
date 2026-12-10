@@ -8,7 +8,8 @@
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
-import { execSync, spawn } from 'child_process';
+import { requireAdmin } from './lib/adminAuth.js';
+import { execSync, execFileSync, spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -48,7 +49,10 @@ function detectUSB() {
 // Mount USB
 function mountUSB(device) {
   try {
-    execSync(`mount ${device} ${state.usbMountPath} 2>/dev/null || true`);
+    if (typeof device !== 'string' || !/^\/dev\/[A-Za-z0-9_\/-]+$/.test(device)) {
+      throw new Error('Invalid device path');
+    }
+    execFileSync('mount', [device, state.usbMountPath], { stdio: 'ignore' });
     state.usbConnected = true;
     return true;
   } catch (err) {
@@ -233,7 +237,7 @@ app.get('/api/usb/detect', (req, res) => {
 });
 
 // Mount USB
-app.post('/api/usb/mount', (req, res) => {
+app.post('/api/usb/mount', requireAdmin, (req, res) => {
   const { device } = req.body;
   const result = mountUSB(device || state.usbDevice);
   res.json({
@@ -244,7 +248,7 @@ app.post('/api/usb/mount', (req, res) => {
 });
 
 // Create flash upgrade
-app.post('/api/flash/upgrade', (req, res) => {
+app.post('/api/flash/upgrade', requireAdmin, (req, res) => {
   if (!state.usbConnected) {
     mountUSB(state.usbDevice);
   }
@@ -273,19 +277,19 @@ app.get('/api/flash/history', (req, res) => {
 });
 
 // Create boot config only
-app.post('/api/flash/boot-config', (req, res) => {
+app.post('/api/flash/boot-config', requireAdmin, (req, res) => {
   const bootConfig = createBootCommands();
   res.json(bootConfig);
 });
 
 // Eject USB safely
-app.post('/api/usb/eject', (req, res) => {
+app.post('/api/usb/eject', requireAdmin, (req, res) => {
   try {
-    execSync(`umount ${state.usbMountPath} 2>/dev/null || true`);
+    execFileSync('umount', [state.usbMountPath], { stdio: 'ignore' });
     state.usbConnected = false;
     res.json({ success: true, message: 'USB ejected safely' });
   } catch (err) {
-    res.json({ success: true, message: 'Eject command sent (Windows: safe to remove)' });
+    res.status(500).json({ success: false, message: 'Eject failed (Windows: safe to remove if idle)' });
   }
 });
 

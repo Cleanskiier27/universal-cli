@@ -209,8 +209,7 @@ app.post('/chat', authenticateDevice, async (req, res) => {
             return;
         }
 
-        const tokens = result.usage?.total_tokens || 0;
-        aiProviders.trackUsage(req.deviceId, provider, 'chat', tokens);
+        // chat() already records usage for deviceId
 
         logRequest(req, 200, Date.now() - startTime, provider);
         res.json({ success: true, ...result });
@@ -345,7 +344,8 @@ app.get('/logs', authenticateDevice, (req, res) => {
         return res.status(403).json({ error: 'Admin access required' });
     }
 
-    const limit = parseInt(req.query.limit || '100');
+    const parsedLimit = parseInt(req.query.limit, 10);
+    const limit = Number.isInteger(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 1000) : 100;
     res.json({
         logs: requestLog.slice(0, limit),
         total: requestLog.length
