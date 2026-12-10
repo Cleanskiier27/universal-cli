@@ -92,8 +92,10 @@ Object.entries(MISSION_PROXIES).forEach(([prefix, target]) => {
   app.use(prefix, (req, res) => {
     // Mount stripping removes the prefix; the Python services expect the full path
     req.url = req.originalUrl;
-    proxy.web(req, res, { target, ignorePath: false, changeOrigin: true }, (err) => {
-        // Handled by proxy.on('error')
+    proxy.web(req, res, { target, ignorePath: false, changeOrigin: true }, () => {
+      // With a callback, http-proxy skips the 'error' event, so respond here
+      if (res.headersSent) return res.end();
+      res.status(502).json({ error: 'Proxy target unreachable' });
     });
   });
 });
