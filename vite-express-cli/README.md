@@ -22,9 +22,10 @@ the browser.
 ## DNS resolution
 
 The client includes a DNS resolution panel backed by `POST /api/dns/resolve`.
-Send a hostname as JSON (`{"hostname":"example.com"}`); the API returns the
-resolved addresses and address families. Invalid hostnames return a validation
-error.
+Choose a record type, optional DNS server IP, and timeout. The API accepts
+`hostname`, `recordType`, `dnsServer`, and `timeoutMs` in its JSON body and
+returns the matching records. Accent theme and workspace width preferences are
+saved in the browser along with DNS record type, server, and timeout settings.
 
 ## CLI
 

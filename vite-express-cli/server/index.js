@@ -1,5 +1,6 @@
-import { lookup } from "node:dns/promises";
+import { Resolver } from "node:dns/promises";
 import express from "express";
+import { isIP } from "node:net";
 import path from "node:path";
 import { domainToASCII, fileURLToPath } from "node:url";
 
@@ -7,6 +8,17 @@ const app = express();
 const port = Number(process.env.PORT ?? 3001);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDirectory = path.resolve(__dirname, "../dist");
+const DNS_RECORD_METHODS = {
+  A: "resolve4",
+  AAAA: "resolve6",
+  CAA: "resolveCaa",
+  CNAME: "resolveCname",
+  MX: "resolveMx",
+  NS: "resolveNs",
+  SOA: "resolveSoa",
+  SRV: "resolveSrv",
+  TXT: "resolveTxt"
+};
 
 app.use(express.json());
 
@@ -49,21 +61,76 @@ app.get("/api/health", (_request, response) => {
 
 app.post("/api/dns/resolve", async (request, response) => {
   const hostname = normalizeHostname(request.body?.hostname);
+  const recordTypeValue = request.body?.recordType;
+  const recordType = recordTypeValue === undefined
+    ? "A"
+    : typeof recordTypeValue === "string"
+      ? recordTypeValue.toUpperCase()
+      : "";
+  const dnsServerValue = request.body?.dnsServer;
+  const dnsServer = typeof request.body?.dnsServer === "string"
+    ? request.body.dnsServer.trim()
+    : "";
+  const timeoutMs = request.body?.timeoutMs === undefined ? 3000 : request.body.timeoutMs;
+
   if (!hostname) {
     return response.status(400).json({
       error: "Provide a valid hostname without a scheme, path, or port."
     });
   }
 
+  if (!DNS_RECORD_METHODS[recordType]) {
+    return response.status(400).json({
+      error: `Unsupported DNS record type. Choose one of: ${Object.keys(DNS_RECORD_METHODS).join(", ")}.`
+    });
+  }
+
+  if (dnsServerValue !== undefined && typeof dnsServerValue !== "string") {
+    return response.status(400).json({
+      error: "DNS server must be an IPv4 or IPv6 address."
+    });
+  }
+
+  if (dnsServer && !isIP(dnsServer)) {
+    return response.status(400).json({
+      error: "DNS server must be an IPv4 or IPv6 address."
+    });
+  }
+
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 250 || timeoutMs > 10000) {
+    return response.status(400).json({
+      error: "Timeout must be an integer between 250 and 10000 milliseconds."
+    });
+  }
+
+  const resolver = new Resolver({ timeout: timeoutMs, tries: 1 });
+  if (dnsServer) {
+    resolver.setServers([dnsServer]);
+  }
+
   try {
-    const addresses = await lookup(hostname, { all: true, verbatim: true });
-    response.json({ hostname, addresses });
+    let records = await resolver[DNS_RECORD_METHODS[recordType]](hostname);
+    if (recordType === "TXT") {
+      records = records.map((chunks) => chunks.join(""));
+    }
+
+    response.json({
+      hostname,
+      recordType,
+      dnsServer: dnsServer || "system",
+      timeoutMs,
+      records
+    });
   } catch (error) {
     const notFound = error.code === "ENOTFOUND" || error.code === "ENODATA";
-    response.status(notFound ? 404 : 502).json({
-      error: notFound
-        ? `No DNS records found for ${hostname}.`
-        : `DNS lookup failed: ${error.message}`
+    const timedOut = error.code === "ETIMEOUT";
+    const errorMessage = notFound
+      ? `No ${recordType} records found for ${hostname}.`
+      : timedOut
+        ? `DNS lookup timed out after ${timeoutMs} milliseconds.`
+        : `DNS lookup failed: ${error.message}`;
+    response.status(notFound ? 404 : timedOut ? 504 : 502).json({
+      error: errorMessage
     });
   }
 });

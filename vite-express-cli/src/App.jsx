@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { sendPayloadCommand, exportPayloadText, sendCopilotChat, resolveHostname } from "./tools/index.js";
 
+const DNS_RECORD_TYPES = ["A", "AAAA", "CAA", "CNAME", "MX", "NS", "SOA", "SRV", "TXT"];
+
 export default function App() {
   const [health, setHealth] = useState("Checking API...");
   const [message, setMessage] = useState("");
@@ -19,6 +21,25 @@ export default function App() {
   const [dnsResult, setDnsResult] = useState(null);
   const [dnsError, setDnsError] = useState("");
   const [dnsLoading, setDnsLoading] = useState(false);
+  const [dnsRecordType, setDnsRecordType] = useState(() => {
+    const savedRecordType = localStorage.getItem("vex-dns-record-type");
+    return DNS_RECORD_TYPES.includes(savedRecordType) ? savedRecordType : "A";
+  });
+  const [dnsServer, setDnsServer] = useState(() => localStorage.getItem("vex-dns-server") ?? "");
+  const [dnsTimeoutMs, setDnsTimeoutMs] = useState(() => {
+    const savedTimeout = Number(localStorage.getItem("vex-dns-timeout"));
+    return Number.isInteger(savedTimeout) && savedTimeout >= 250 && savedTimeout <= 10000
+      ? String(savedTimeout)
+      : "3000";
+  });
+  const [theme, setTheme] = useState(() => {
+    const savedTheme = localStorage.getItem("vex-theme");
+    return ["cyan", "violet", "amber", "lime"].includes(savedTheme) ? savedTheme : "cyan";
+  });
+  const [layout, setLayout] = useState(() => {
+    const savedLayout = localStorage.getItem("vex-layout");
+    return ["compact", "standard", "wide"].includes(savedLayout) ? savedLayout : "standard";
+  });
 
   useEffect(() => {
     fetch("/api/health")
@@ -31,6 +52,14 @@ export default function App() {
       .then((data) => setHealth(data.status))
       .catch((error) => setHealth(error.message));
   }, []);
+
+  useEffect(() => {
+    localStorage.setItem("vex-theme", theme);
+    localStorage.setItem("vex-layout", layout);
+    localStorage.setItem("vex-dns-record-type", dnsRecordType);
+    localStorage.setItem("vex-dns-server", dnsServer);
+    localStorage.setItem("vex-dns-timeout", dnsTimeoutMs);
+  }, [theme, layout, dnsRecordType, dnsServer, dnsTimeoutMs]);
 
   async function submitCommand(event) {
     event.preventDefault();
@@ -63,7 +92,12 @@ export default function App() {
     setDnsLoading(true);
 
     try {
-      setDnsResult(await resolveHostname(hostname));
+      setDnsResult(await resolveHostname({
+        hostname,
+        recordType: dnsRecordType,
+        dnsServer: dnsServer.trim(),
+        timeoutMs: Number(dnsTimeoutMs)
+      }));
     } catch (error) {
       setDnsError(error.message);
     } finally {
@@ -99,7 +133,7 @@ export default function App() {
   }
 
   return (
-    <main className="mission-control">
+    <main className="mission-control" data-theme={theme} data-layout={layout}>
       <div className="cinematic-frame" aria-hidden="true" />
       <div className="scanline" aria-hidden="true" />
 
@@ -156,6 +190,33 @@ export default function App() {
           </dl>
         </div>
       </header>
+
+      <section className="customization-deck" aria-labelledby="customization-title">
+        <div className="section-heading">
+          <p>PERSONALIZATION</p>
+          <span>SAVED IN THIS BROWSER</span>
+        </div>
+        <h2 id="customization-title">Customize your workspace</h2>
+        <div className="customization-controls">
+          <div>
+            <label htmlFor="theme">Accent theme</label>
+            <select id="theme" value={theme} onChange={(event) => setTheme(event.target.value)}>
+              <option value="cyan">Cyan</option>
+              <option value="violet">Violet</option>
+              <option value="amber">Amber</option>
+              <option value="lime">Lime</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="layout">Workspace width</label>
+            <select id="layout" value={layout} onChange={(event) => setLayout(event.target.value)}>
+              <option value="compact">Compact</option>
+              <option value="standard">Standard</option>
+              <option value="wide">Wide</option>
+            </select>
+          </div>
+        </div>
+      </section>
 
       <section className="command-deck" id="command-deck" aria-labelledby="command-title">
         <div className="section-heading">
@@ -217,20 +278,58 @@ export default function App() {
               maxLength="253"
               required
             />
-            <button type="submit" disabled={dnsLoading}>
-              {dnsLoading ? "Resolving" : "Resolve DNS"}
-            </button>
           </div>
+          <div className="dns-options">
+            <div>
+              <label htmlFor="dns-record-type">Record type</label>
+              <select
+                id="dns-record-type"
+                value={dnsRecordType}
+                onChange={(event) => setDnsRecordType(event.target.value)}
+              >
+                {DNS_RECORD_TYPES.map((recordType) => (
+                  <option key={recordType} value={recordType}>{recordType}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="dns-server">DNS server IP (optional)</label>
+              <input
+                id="dns-server"
+                className="dns-server"
+                value={dnsServer}
+                onChange={(event) => setDnsServer(event.target.value)}
+                placeholder="System default"
+                maxLength="45"
+              />
+            </div>
+            <div>
+              <label htmlFor="dns-timeout">Timeout (ms)</label>
+              <input
+                id="dns-timeout"
+                type="number"
+                min="250"
+                max="10000"
+                step="250"
+                value={dnsTimeoutMs}
+                onChange={(event) => setDnsTimeoutMs(event.target.value)}
+                required
+              />
+            </div>
+          </div>
+          <button type="submit" disabled={dnsLoading}>
+            {dnsLoading ? "Resolving" : "Resolve DNS"}
+          </button>
         </form>
         {dnsError && <p className="dns-error" role="alert">{dnsError}</p>}
         {dnsResult && (
           <div className="dns-results" aria-live="polite">
-            <p>Resolved addresses for <strong>{dnsResult.hostname}</strong></p>
+            <p>{dnsResult.recordType} records for <strong>{dnsResult.hostname}</strong></p>
+            <p>Resolver: {dnsResult.dnsServer} | Timeout: {dnsResult.timeoutMs} ms</p>
             <ul>
-              {dnsResult.addresses.map(({ address, family }) => (
-                <li key={`${address}-${family}`}>
-                  <span>{address}</span>
-                  <span>IPv{family}</span>
+              {dnsResult.records.map((record, index) => (
+                <li key={`${dnsResult.recordType}-${index}`}>
+                  <span>{typeof record === "string" ? record : JSON.stringify(record)}</span>
                 </li>
               ))}
             </ul>

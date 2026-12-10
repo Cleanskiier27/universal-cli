@@ -2,11 +2,11 @@
  * DNS resolution utilities for the VEX app.
  */
 
-export async function resolveHostname(hostname) {
+export async function resolveHostname(options) {
   const response = await fetch("/api/dns/resolve", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ hostname })
+    body: JSON.stringify(options)
   });
 
   const data = await response.json();
