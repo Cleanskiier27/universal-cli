@@ -4,3 +4,4 @@
 
 export * from './commandTools.js';
 export * from './copilotTools.js';
+export * from './dnsTools.js';

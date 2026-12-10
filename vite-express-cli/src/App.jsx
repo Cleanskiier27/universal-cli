@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { sendPayloadCommand, exportPayloadText, sendCopilotChat } from "./tools/index.js";
+import { sendPayloadCommand, exportPayloadText, sendCopilotChat, resolveHostname } from "./tools/index.js";
 
 export default function App() {
   const [health, setHealth] = useState("Checking API...");
@@ -15,6 +15,10 @@ export default function App() {
   ]);
   const [chatError, setChatError] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
+  const [dnsHostname, setDnsHostname] = useState("");
+  const [dnsResult, setDnsResult] = useState(null);
+  const [dnsError, setDnsError] = useState("");
+  const [dnsLoading, setDnsLoading] = useState(false);
 
   useEffect(() => {
     fetch("/api/health")
@@ -44,6 +48,27 @@ export default function App() {
 
   function exportText(kind, content) {
     exportPayloadText(kind, content);
+  }
+
+  async function submitDnsLookup(event) {
+    event.preventDefault();
+    const hostname = dnsHostname.trim();
+
+    if (!hostname || dnsLoading) {
+      return;
+    }
+
+    setDnsError("");
+    setDnsResult(null);
+    setDnsLoading(true);
+
+    try {
+      setDnsResult(await resolveHostname(hostname));
+    } catch (error) {
+      setDnsError(error.message);
+    } finally {
+      setDnsLoading(false);
+    }
   }
 
   async function submitChat(event) {
@@ -175,9 +200,47 @@ export default function App() {
         </div>
       </section>
 
+      <section className="dns-deck" aria-labelledby="dns-title">
+        <div className="section-heading">
+          <p>NETWORK DIAGNOSTICS // 02</p>
+          <span>DNS RESOLUTION</span>
+        </div>
+        <h2 id="dns-title">Resolve a hostname</h2>
+        <form onSubmit={submitDnsLookup}>
+          <label htmlFor="dns-hostname">Hostname</label>
+          <div className="command-row">
+            <input
+              id="dns-hostname"
+              value={dnsHostname}
+              onChange={(event) => setDnsHostname(event.target.value)}
+              placeholder="example.com"
+              maxLength="253"
+              required
+            />
+            <button type="submit" disabled={dnsLoading}>
+              {dnsLoading ? "Resolving" : "Resolve DNS"}
+            </button>
+          </div>
+        </form>
+        {dnsError && <p className="dns-error" role="alert">{dnsError}</p>}
+        {dnsResult && (
+          <div className="dns-results" aria-live="polite">
+            <p>Resolved addresses for <strong>{dnsResult.hostname}</strong></p>
+            <ul>
+              {dnsResult.addresses.map(({ address, family }) => (
+                <li key={`${address}-${family}`}>
+                  <span>{address}</span>
+                  <span>IPv{family}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
       <section className="copilot-deck" aria-labelledby="copilot-title">
         <div className="section-heading">
-          <p>MISSION COPILOT // 02</p>
+          <p>MISSION COPILOT // 03</p>
           <span>AZURE AI FOUNDRY RELAY</span>
         </div>
         <h2 id="copilot-title">Keep the mission moving</h2>

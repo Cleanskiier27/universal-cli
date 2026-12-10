@@ -1,6 +1,7 @@
+import { lookup } from "node:dns/promises";
 import express from "express";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { domainToASCII, fileURLToPath } from "node:url";
 
 const app = express();
 const port = Number(process.env.PORT ?? 3001);
@@ -21,8 +22,50 @@ function getFoundryChatEndpoint() {
     : `${endpoint}/openai/v1/chat/completions`;
 }
 
+function normalizeHostname(value) {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const hostname = domainToASCII(value.trim().replace(/\.$/, ""));
+  if (
+    !hostname ||
+    hostname.length > 253 ||
+    hostname.split(".").some((label) =>
+      label.length === 0 ||
+      label.length > 63 ||
+      !/^[a-z\d](?:[a-z\d-]*[a-z\d])?$/i.test(label)
+    )
+  ) {
+    return null;
+  }
+
+  return hostname;
+}
+
 app.get("/api/health", (_request, response) => {
   response.json({ status: "ok", timestamp: new Date().toISOString() });
+});
+
+app.post("/api/dns/resolve", async (request, response) => {
+  const hostname = normalizeHostname(request.body?.hostname);
+  if (!hostname) {
+    return response.status(400).json({
+      error: "Provide a valid hostname without a scheme, path, or port."
+    });
+  }
+
+  try {
+    const addresses = await lookup(hostname, { all: true, verbatim: true });
+    response.json({ hostname, addresses });
+  } catch (error) {
+    const notFound = error.code === "ENOTFOUND" || error.code === "ENODATA";
+    response.status(notFound ? 404 : 502).json({
+      error: notFound
+        ? `No DNS records found for ${hostname}.`
+        : `DNS lookup failed: ${error.message}`
+    });
+  }
 });
 
 app.post("/api/copilot/chat", async (request, response) => {

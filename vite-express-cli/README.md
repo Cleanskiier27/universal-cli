@@ -19,6 +19,13 @@ The client includes a multi-turn Mission Copilot panel backed by Azure AI Foundr
 and deployment name. The Express server reads these variables and keeps the API key out of
 the browser.
 
+## DNS resolution
+
+The client includes a DNS resolution panel backed by `POST /api/dns/resolve`.
+Send a hostname as JSON (`{"hostname":"example.com"}`); the API returns the
+resolved addresses and address families. Invalid hostnames return a validation
+error.
+
 ## CLI
 
 Run the CLI from this directory:
