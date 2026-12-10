@@ -1,3 +1,7 @@
+function escapeHtml(v) {
+  return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 // Command Index for NetBot Command Search
 const COMMAND_INDEX = [
   {
@@ -203,7 +207,7 @@ class NetworkBusterChatbot {
         const suggestionDiv = document.createElement('div');
         suggestionDiv.className = 'chatbot-message bot-message';
         suggestionDiv.innerHTML = '<b>Relevant Commands:</b><ul style="margin:8px 0 0 16px;">' +
-          matches.map(cmd => `<li><b>${cmd.name}:</b> <code>${cmd.command}</code><br><span style='font-size:0.95em;color:#8b949e;'>${cmd.description}</span></li>`).join('') + '</ul>';
+          matches.map(cmd => `<li><b>${escapeHtml(cmd.name)}:</b> <code>${escapeHtml(cmd.command)}</code><br><span style='font-size:0.95em;color:#8b949e;'>${escapeHtml(cmd.description)}</span></li>`).join('') + '</ul>';
         messagesContainer.appendChild(suggestionDiv);
         messagesContainer.scrollTop = messagesContainer.scrollHeight;
       }
@@ -406,7 +410,9 @@ class NetworkBusterChatbot {
 
   formatMessage(text) {
     // Convert newlines to <br> and preserve formatting
-    return text
+    return String(text)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;')
       .replace(/\n/g, '<br>')
       .replace(/•/g, '<span class="bullet">•</span>')
       .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');

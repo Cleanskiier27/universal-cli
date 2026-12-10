@@ -147,7 +147,7 @@ class CloudStorageManager {
   backupToCloud() {
     this.log('Creating backup of project...');
 
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').split('T')[0];
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const backupName = `networkbuster_backup_${timestamp}.zip`;
     const backupFile = path.join(BACKUP_PATH, backupName);
 

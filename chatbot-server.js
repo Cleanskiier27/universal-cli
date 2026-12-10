@@ -96,6 +96,8 @@ const AI_BRAIN = {
 
 // Conversation memory (per session)
 const sessions = new Map();
+const MAX_SESSIONS = 1000;
+const MAX_HISTORY = 100;
 
 // Intent classification
 function classifyIntent(message) {
@@ -149,10 +151,12 @@ function generateResponse(message, sessionId) {
   
   // Get or create session
   if (!sessions.has(sessionId)) {
+    if (sessions.size >= MAX_SESSIONS) sessions.delete(sessions.keys().next().value);
     sessions.set(sessionId, { history: [], context: {} });
   }
   const session = sessions.get(sessionId);
   session.history.push({ role: 'user', message, timestamp: Date.now() });
+  if (session.history.length > MAX_HISTORY) session.history.splice(0, session.history.length - MAX_HISTORY);
   
   let response = '';
   
@@ -298,17 +302,21 @@ app.get('/api/chat/health', (req, res) => {
 });
 
 app.post('/api/chat/message', (req, res) => {
-  const { message, sessionId = `session_${Date.now()}` } = req.body;
-  
-  if (!message) {
-    return res.status(400).json({ error: 'Message is required' });
+  const { message, sessionId = `session_${Date.now()}` } = req.body || {};
+
+  if (typeof message !== 'string' || !message.trim() || message.length > 2000) {
+    return res.status(400).json({ error: 'Message must be a string of 1 to 2000 characters' });
   }
-  
+  if (typeof sessionId !== 'string' || sessionId.length > 128) {
+    return res.status(400).json({ error: 'Invalid sessionId' });
+  }
+
   try {
     const result = generateResponse(message, sessionId);
     res.json(result);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to generate response', details: error.message });
+    console.error('Chat error:', error);
+    res.status(500).json({ error: 'Failed to generate response' });
   }
 });
 
