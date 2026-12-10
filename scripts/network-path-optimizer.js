@@ -137,13 +137,15 @@ class NetworkPathOptimizer {
     // Benchmark DNS lookup
     async benchmarkDNS(hostname = 'google.com', iterations = 10) {
         const times = [];
+        let address;
 
         // Clear cache for fair test
         dnsCache.delete(hostname);
 
         for (let i = 0; i < iterations; i++) {
             const start = process.hrtime.bigint();
-            await this.dnsLookupCached(hostname);
+            const resolvedAddress = await this.dnsLookupCached(hostname);
+            address ??= resolvedAddress;
             const end = process.hrtime.bigint();
             times.push(Number(end - start) / 1e6); // Convert to ms
 
@@ -157,6 +159,7 @@ class NetworkPathOptimizer {
 
         return {
             hostname,
+            address,
             iterations,
             averageMs: avg.toFixed(2),
             cachedAvgMs: (cached.reduce((a, b) => a + b, 0) / cached.length).toFixed(2),
@@ -269,6 +272,7 @@ class NetworkPathOptimizer {
         console.log('\n🔍 DNS Performance:');
         const dnsBench = await this.benchmarkDNS();
         console.log(`   Hostname: ${dnsBench.hostname}`);
+        console.log(`   Resolved address: ${dnsBench.address}`);
         console.log(`   Cached lookup: ${dnsBench.cachedAvgMs}ms`);
         console.log(`   Uncached lookup: ${dnsBench.uncachedAvgMs}ms`);
         console.log(`   Improvement: ${dnsBench.improvement}`);
