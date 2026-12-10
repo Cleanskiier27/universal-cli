@@ -3,7 +3,8 @@
 import { spawn } from "node:child_process";
 
 const [command = "help", ...argumentsList] = process.argv.slice(2);
-const serverUrl = process.env.VEX_SERVER_URL ?? "http://localhost:3001";
+const apiPort = process.env.PORT ?? 5000;
+const serverUrl = process.env.VEX_SERVER_URL ?? `http://localhost:${apiPort}`;
 
 function printUsage() {
   console.log(`

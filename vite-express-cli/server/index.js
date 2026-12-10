@@ -5,7 +5,7 @@ import path from "node:path";
 import { domainToASCII, fileURLToPath } from "node:url";
 
 const app = express();
-const port = Number(process.env.PORT ?? 3001);
+const port = Number(process.env.PORT ?? 5000);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDirectory = path.resolve(__dirname, "../dist");
 const DNS_RECORD_METHODS = {

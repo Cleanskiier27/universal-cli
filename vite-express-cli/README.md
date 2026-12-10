@@ -10,7 +10,7 @@ npm install
 npm run dev
 ```
 
-The Vite client runs at `http://localhost:5173` and proxies API requests to Express at `http://localhost:3001`.
+The Vite client runs at `http://localhost:5173` and proxies API requests to Express at `http://localhost:5000`. Set `PORT` to override the API port; the dev proxy follows it.
 
 ## Mission Copilot chat
 
@@ -32,12 +32,12 @@ saved in the browser along with DNS record type, server, and timeout settings.
 Run the CLI from this directory:
 
 ```bash
-npx vex serve --port 3001
+npx vex serve --port 5000
 npx vex status
 npx vex message "Hello from the terminal"
 ```
 
-Set `VEX_SERVER_URL` to target a different API base URL. For a production run, build the client first and then start Express:
+Set `VEX_SERVER_URL` to target a different API base URL from the CLI. For a production run, build the client first and then start Express:
 
 ```bash
 npm run build
