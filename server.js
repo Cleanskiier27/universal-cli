@@ -263,6 +263,76 @@ app.post('/api/copilot/chat', async (request, response) => {
   }
 });
 
+// Public chat-widget endpoint: Gemini first, then Azure AI Foundry. Returns 503 so the widget can use its built-in answers.
+const WIDGET_SYSTEM_PROMPT = 'You are NetBot, a concise assistant for the NetworkBuster platform (Express servers, lunar recycling dashboard, device registration, audio lab). Keep answers under 120 words.';
+const widgetHits = new Map();
+const WIDGET_LIMIT_PER_MINUTE = parseInt(process.env.CHAT_WIDGET_RATE_PER_MINUTE || '20', 10);
+
+function widgetRateLimited(ip) {
+  const now = Date.now();
+  const hits = (widgetHits.get(ip) || []).filter(t => now - t < 60000);
+  hits.push(now);
+  widgetHits.set(ip, hits);
+  if (widgetHits.size > 5000) {
+    for (const [key, times] of widgetHits) {
+      if (!times.some(t => now - t < 60000)) widgetHits.delete(key);
+    }
+  }
+  return hits.length > WIDGET_LIMIT_PER_MINUTE;
+}
+
+async function foundryChat(messages) {
+  const apiKey = process.env.AZURE_AI_FOUNDRY_API_KEY;
+  const deployment = process.env.AZURE_AI_FOUNDRY_DEPLOYMENT;
+  const endpoint = getFoundryChatEndpoint();
+  if (!apiKey || !deployment || !endpoint) return null;
+
+  const foundryResponse = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'api-key': apiKey },
+    body: JSON.stringify({ model: deployment, messages }),
+    signal: AbortSignal.timeout(20000)
+  });
+  const payload = await foundryResponse.json();
+  const content = payload.choices?.[0]?.message?.content;
+  if (!foundryResponse.ok || !content) throw new Error(`Foundry status ${foundryResponse.status}`);
+  return { content, model: payload.model ?? deployment, provider: 'copilot' };
+}
+
+app.post('/api/chat/ai', async (request, response) => {
+  if (widgetRateLimited(request.ip)) {
+    return response.status(429).json({ error: 'Too many chat requests. Try again in a minute.' });
+  }
+
+  const history = request.body?.messages;
+  const valid = Array.isArray(history) && history.length > 0 && history.length <= 20 &&
+    history.every(({ role, content }) =>
+      ['user', 'assistant'].includes(role) && typeof content === 'string' && content.trim() && content.length <= 2000);
+  if (!valid || history[history.length - 1].role !== 'user') {
+    return response.status(400).json({ error: 'Provide 1-20 messages ending with a user message (max 2000 chars each).' });
+  }
+
+  const messages = [{ role: 'system', content: WIDGET_SYSTEM_PROMPT }, ...history.map(({ role, content }) => ({ role, content }))];
+
+  if (isProviderAvailable('gemini')) {
+    try {
+      const result = await chatWithProvider('gemini', messages, { useCache: false, maxTokens: 400 });
+      if (result.content) return response.json({ content: result.content, provider: 'gemini', model: result.model });
+    } catch (error) {
+      console.error('Chat widget Gemini failed:', error.message);
+    }
+  }
+
+  try {
+    const result = await foundryChat(messages);
+    if (result) return response.json(result);
+  } catch (error) {
+    console.error('Chat widget Foundry failed:', error.message);
+  }
+
+  response.status(503).json({ error: 'No AI provider available.' });
+});
+
 app.post('/api/commands', (request, response) => {
   const message = typeof request.body?.message === 'string'
     ? request.body.message.trim()

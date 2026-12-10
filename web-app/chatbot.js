@@ -304,14 +304,38 @@ class NetworkBusterChatbot {
     this.addMessage('user', message);
     this.conversationHistory.push({ role: 'user', content: message });
     this.showTyping();
-    const responseTime = Math.random() * 1000 + 500;
-    setTimeout(() => {
-      const response = this.generateResponse(message);
+    this.getAiResponse().then(aiResponse => {
+      if (aiResponse) return aiResponse;
+      const responseTime = Math.random() * 1000 + 500;
+      return new Promise(resolve => setTimeout(() => resolve(this.generateResponse(message)), responseTime));
+    }).then(response => {
       this.hideTyping();
       this.addMessage('bot', response);
       this.addCommandSuggestions(message);
       this.conversationHistory.push({ role: 'bot', content: response });
-    }, responseTime);
+    });
+  }
+
+  // Ask the server's Gemini/Copilot endpoint; null means fall back to the built-in answers
+  async getAiResponse() {
+    try {
+      const messages = this.conversationHistory.slice(-10).map(m => ({
+        role: m.role === 'bot' ? 'assistant' : 'user',
+        content: m.content
+      }));
+      while (messages.length && messages[0].role !== 'user') messages.shift();
+      const res = await fetch('/api/chat/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages }),
+        signal: AbortSignal.timeout(25000)
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return typeof data.content === 'string' && data.content.trim() ? data.content : null;
+    } catch {
+      return null;
+    }
   }
 
   generateResponse(input) {
