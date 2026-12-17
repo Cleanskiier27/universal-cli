@@ -80,9 +80,11 @@ if (!AUTH_ENABLED) {
     console.log(`Auth UI (minimal) listening at http://localhost:${PORT}`);
   });
 
-  // Stop further route registration
-  return;
-} 
+} else {
+  registerAuthRoutes();
+}
+
+function registerAuthRoutes() {
 
 // Health check
 app.get('/health', (req, res) => {
@@ -432,3 +434,4 @@ app.listen(PORT, () => {
    ✓ Full API documentation at /api/docs
 `);
 });
+}

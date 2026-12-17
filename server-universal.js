@@ -99,12 +99,9 @@ const MISSION_PROXIES = {
 };
 
 Object.entries(MISSION_PROXIES).forEach(([prefix, target]) => {
-  app.all(`${prefix}*`, (req, res) => {
+  app.use(prefix, (req, res) => {
     // If request is for /api/mission/status, we want to proxy to http://localhost:5000/status
-    const targetUrl = req.url.replace(prefix, '') || '/';
-    proxy.web(req, res, { target, ignorePath: true, changeOrigin: true, toProxy: true }, (err) => {
-        // Fallback or error handled by proxy.on('error')
-    });
+    proxy.web(req, res, { target, changeOrigin: true });
   });
 });
 
@@ -382,9 +379,8 @@ app.get(/^\/overlay(.*)$/, (req, res) => {
 });
 
 // Auth UI redirect
-app.get('/auth', (req, res) => res.redirect('/auth/'));
-app.get('/auth/', (req, res) => {
-  res.redirect('http://localhost:3003');
+app.get('/auth', (req, res) => {
+  res.redirect(process.env.AUTH_UI_URL || 'http://localhost:3003');
 });
 
 // Audio Lab redirect
@@ -419,6 +415,7 @@ const server = app.listen(PORT, () => {
   addLog('Server started', `Port: ${PORT}`);
 
   // Automatically open control panel on startup
+  if (process.env.NODE_ENV === 'production') return;
   const controlPanelUrl = `http://localhost:${PORT}/control-panel`;
   const openCommand = process.platform === 'win32' ? `start ${controlPanelUrl}` : `open ${controlPanelUrl}`;
   exec(openCommand, (error) => {

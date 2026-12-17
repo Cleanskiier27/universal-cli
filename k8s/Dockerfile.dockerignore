@@ -1,0 +1,17 @@
+**
+!package.json
+!package-lock.json
+!server-universal.js
+!os.html
+!dashboard-security.html
+!music-studio.html
+!preciseliens_cinematic.html
+!MARKETPLACE_EXAMPLE.html
+!world_tracking.html
+!agi_cinematic_overlay.html
+!web-app/*.html
+!web-app/*.js
+!web-app/*.css
+!blog/index.html
+!auth-ui/v750/index.html
+!auth-ui/v750/server.js
