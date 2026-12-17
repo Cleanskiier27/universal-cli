@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: universal-cli
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: universal-cli
+  namespace: universal-cli
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: universal-cli
+  template:
+    metadata:
+      labels:
+        app: universal-cli
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: universal-cli:local-1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: AUTH_UI_URL
+              value: http://127.0.0.1:13003
+            - name: CORS_ORIGINS
+              value: http://127.0.0.1:13000,http://localhost:13000
+          ports:
+            - name: web
+              containerPort: 3000
+          readinessProbe:
+            httpGet: {path: /api/health, port: web}
+          livenessProbe:
+            httpGet: {path: /api/health, port: web}
+            initialDelaySeconds: 15
+        - name: auth-ui
+          image: universal-cli:local-1
+          imagePullPolicy: IfNotPresent
+          args: ["node", "auth-ui/v750/server.js"]
+          ports:
+            - name: auth
+              containerPort: 3003
+          readinessProbe:
+            httpGet: {path: /health, port: auth}
+          livenessProbe:
+            httpGet: {path: /health, port: auth}
+            initialDelaySeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: universal-cli
+  namespace: universal-cli
+spec:
+  selector:
+    app: universal-cli
+  ports:
+    - name: web
+      port: 3000
+      targetPort: web
+    - name: auth
+      port: 3003
+      targetPort: auth
