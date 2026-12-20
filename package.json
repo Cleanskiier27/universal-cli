@@ -38,6 +38,7 @@
     "test:stress:galactic": "node tests/stress-test-1m-beacons.js",
     "test:integration:devices": "node tests/integration/test-e2e-device-registration.js",
     "test:unit:devices": "node tests/unit/test-device-status-transitions.js",
+    "test:unit:database": "node tests/unit/test-database-connection.js",
     "worker:device-consumer": "node workers/deviceConsumer.js",
     "docker:build": "docker build -t networkbuster:latest .",
     "docker:run": "docker run -p 3000:3000 networkbuster:latest",
