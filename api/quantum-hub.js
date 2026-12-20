@@ -1,5 +1,6 @@
 import express from 'express';
 import crypto from 'crypto';
+import { getDatabaseConnectionStatus } from '../lib/databaseConnection.js';
 import { requireAdmin } from '../lib/adminAuth.js';
 
 const router = express.Router();
@@ -49,7 +50,10 @@ router.post('/relay', requireAdmin, (req, res) => {
 // GET /api/quantum/status
 // Monitor the health of the entanglement mesh
 router.get('/status', (req, res) => {
-    res.json(ENTANGLEMENT_STATE);
+    res.json({
+        ...ENTANGLEMENT_STATE,
+        database: getDatabaseConnectionStatus()
+    });
 });
 
 // POST /api/quantum/sync
