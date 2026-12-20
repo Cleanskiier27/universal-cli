@@ -30,6 +30,14 @@ const status = getDatabaseConnectionStatus(env);
 assert.equal(status.configured, true);
 assert.equal(status.certificateVerification, true);
 assert.equal(status.quantumResistance, 'PQC_NOT_NEGOTIATED');
+assert.equal('host' in status, false);
+assert.equal('protocol' in status, false);
+
+const sqlServerStatus = getDatabaseConnectionStatus({
+  DATABASE_URL: 'sqlserver://db.example.com;databaseName=telemetry',
+});
+assert.equal('host' in sqlServerStatus, false);
+assert.equal('protocol' in sqlServerStatus, false);
 
 assert.throws(
   () => getDatabaseConnectionConfig({ DATABASE_URL: 'http://db.example.com' }),
